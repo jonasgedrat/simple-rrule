@@ -3,6 +3,60 @@ import { describe, it, expect } from 'vitest'
 import { expandRRuleFromString } from '../src/expandRrule'
 
 describe('expandRruleYear', () => {
+  it.each([
+    ['BYMONTH=6;BYMONTHDAY=10', '10'],
+    ['BYMONTH=6', '21'],
+  ])('expands %s in the first year and respects the range end', (rule, day) => {
+    const { events } = expandRRuleFromString(
+      `DTSTART:20240121T093000Z\nRRULE:FREQ=YEARLY;${rule}`,
+      new Date('2024-01-01T00:00:00Z'),
+      new Date('2026-04-01T00:00:00Z')
+    )
+
+    expect(events.map((event) => event.date.toISOString())).toEqual([
+      `2024-06-${day}T09:30:00.000Z`,
+      `2025-06-${day}T09:30:00.000Z`,
+    ])
+  })
+
+  it('clamps the original DTSTART day independently for each February', () => {
+    const { events } = expandRRuleFromString(
+      'DTSTART:20230131T093000Z\nRRULE:FREQ=YEARLY;BYMONTH=2',
+      new Date('2023-01-01T00:00:00Z'),
+      new Date('2025-01-01T00:00:00Z')
+    )
+
+    expect(events.map((event) => event.date.toISOString())).toEqual([
+      '2023-02-28T09:30:00.000Z',
+      '2024-02-29T09:30:00.000Z',
+    ])
+  })
+
+  it('returns no events when the first requested month is after the range', () => {
+    const { events } = expandRRuleFromString(
+      'DTSTART:20240121T093000Z\nRRULE:FREQ=YEARLY;BYMONTH=6;BYMONTHDAY=25',
+      new Date('2024-01-01T00:00:00Z'),
+      new Date('2024-05-31T23:59:59Z')
+    )
+
+    expect(events).toEqual([])
+  })
+
+  it.each([
+    ['BYMONTH=6;BYMONTHDAY=10', '10'],
+    ['BYMONTH=6', '21'],
+  ])('keeps COUNT=1 for %s when June has already passed', (rule, day) => {
+    const { events } = expandRRuleFromString(
+      `DTSTART:20240721T093000Z\nRRULE:FREQ=YEARLY;${rule};COUNT=1`,
+      new Date('2024-01-01T00:00:00Z'),
+      new Date('2027-01-01T00:00:00Z')
+    )
+
+    expect(events).toEqual([
+      { date: new Date(`2025-06-${day}T09:30:00Z`), index: 1 },
+    ])
+  })
+
   it(`expand rRule Year`, () => {
     const rRule =
       'DTSTART:20221215T100000Z\nRRULE:FREQ=YEARLY;INTERVAL=1;COUNT=5;WKST=SU'

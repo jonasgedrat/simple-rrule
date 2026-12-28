@@ -259,26 +259,30 @@ const getEventsByFrequency = (r: IRuleExtended): IDateEvents[] => {
         break
       }
 
-      dates = eachYearOfIntervalWithTime(
-        _dtStart,
-        r.endRangePeriodOrUntil,
-        r.byMonthDay
-      )
-
-      if (r.bySetPos === 0 && r.byMonth > 0 && r.byMonthDay > 0) {
-        // troca o mes primeiro e so entao aplica o dia (com clamp) --
-        // a ordem inversa faria Date.setMonth "rolar" quando o dia
-        // atual nao existe no mes de destino (ver setByMonth/setByDay)
-        dates = dates.map((x) =>
-          setByDay(
-            setByMonth(x, r.byMonth as YearMonths),
-            r.byMonthDay as MonthDays
-          )
+      let yearlyStart = _dtStart
+      let yearlyDay = r.byMonthDay
+      if (r.bySetPos === 0 && r.byMonth > 0) {
+        // Apply the month before checking the date range. Keep the original
+        // day so clamping in a short month doesn't affect later years.
+        yearlyDay = r.byMonthDay || _dtStart.getDate()
+        yearlyStart = setByDay(
+          setByMonth(_dtStart, r.byMonth as YearMonths),
+          yearlyDay as MonthDays
         )
+        // An earlier or omitted BYMONTHDAY must not consume COUNT before
+        // DTSTART. Keep the existing year indices for later explicit days.
+        if (yearlyStart < _dtStart && r.byMonthDay < _dtStart.getDate()) {
+          yearlyStart = addYears(yearlyStart, 1)
+        }
+        if (yearlyStart > r.endRangePeriodOrUntil) break
         r.startIndexCount = 0
-        break
       }
 
+      dates = eachYearOfIntervalWithTime(
+        yearlyStart,
+        r.endRangePeriodOrUntil,
+        yearlyDay
+      )
       break
     default:
   }
